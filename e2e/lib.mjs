@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { writeFakeCamera } from './fake-camera.mjs';
+import { relayFrameProblems } from './relay-frames.mjs';
 
 export const base = process.env.SOTTO_WEB_URL ?? 'http://localhost:8099/';
 export const timeout = 60_000;
@@ -309,22 +310,12 @@ export const videoPlaying = (page) =>
     { timeout, polling: 250 },
   );
 
-/** Every frame sent to the relay must be a login, ICE request or opaque envelope. */
+/** Every frame sent to the relay must be a login, ICE request, ping or opaque envelope, with only
+ * the fields the protocol allows and no readable text. The rules are in relay-frames.mjs. */
 export function assertRelaySawOnlyCiphertext(assert, extraLeaks = []) {
   const sends = framesToRelay.filter((f) => f.includes('"type":"send"'));
-  for (const frame of framesToRelay) {
-    const message = JSON.parse(frame);
-    assert.ok(
-      ['auth', 'send', 'ice', 'ping'].includes(message.type),
-      `unexpected frame type ${message.type}`,
-    );
-    for (const leak of ['v=0', 'a=fingerprint', 'candidate:', 'sdp.', 'call.', 'guest.', 'video', ...extraLeaks]) {
-      // The text around a match is shown, so a rare failure can be traced to its frame.
-      const at = frame.indexOf(leak);
-      const near = at < 0 ? '' : JSON.stringify(frame.slice(Math.max(0, at - 40), at + leak.length + 40));
-      assert.ok(at < 0, `relay saw readable data (${leak}) near ${near}`);
-    }
-  }
+  const problems = relayFrameProblems(framesToRelay, extraLeaks);
+  assert.ok(problems.length === 0, problems[0]);
   return sends.length;
 }
 
