@@ -319,7 +319,10 @@ export function assertRelaySawOnlyCiphertext(assert, extraLeaks = []) {
       `unexpected frame type ${message.type}`,
     );
     for (const leak of ['v=0', 'a=fingerprint', 'candidate:', 'sdp.', 'call.', 'guest.', 'video', ...extraLeaks]) {
-      assert.ok(!frame.includes(leak), `relay saw readable data (${leak})`);
+      // The text around a match is shown, so a rare failure can be traced to its frame.
+      const at = frame.indexOf(leak);
+      const near = at < 0 ? '' : JSON.stringify(frame.slice(Math.max(0, at - 40), at + leak.length + 40));
+      assert.ok(at < 0, `relay saw readable data (${leak}) near ${near}`);
     }
   }
   return sends.length;
