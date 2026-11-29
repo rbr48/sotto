@@ -1,5 +1,5 @@
 import { sign } from 'node:crypto';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloseCode } from '../src/relay/relay.js';
 import { authMessage } from '../src/relay/auth.js';
 import type { Config } from '../src/config.js';
@@ -267,9 +267,14 @@ describe('relay', () => {
     });
 
     it('stops sending to a device that is not reading, so the relay buffers a bounded amount', async () => {
+      // A minute between pings, so the dead-socket sweep can't close the paused device mid-test.
       const url = await start({
-        config: { heartbeatMs: 60_000 },
-        limits: { maxBufferedBytes: 256 * 1024, messagesPerSec: 100_000, messageBurst: 100_000 },
+        limits: {
+          pingIntervalMs: 60_000,
+          maxBufferedBytes: 256 * 1024,
+          messagesPerSec: 100_000,
+          messageBurst: 100_000,
+        },
       });
       const victim = await login(url);
       // The device stays connected, but stops reading its socket.
@@ -390,6 +395,53 @@ describe('relay', () => {
       clients.push(second);
       expect(await second.next()).toEqual({ type: 'error', code: 'too-many-devices' });
       expect(await second.closed).toBe(CloseCode.tooManyDevices);
+    });
+  });
+
+  describe('dead-socket cleanup', () => {
+    it('terminates silent sockets so later envelopes are queued', async () => {
+      const url = await start({ limits: { pingIntervalMs: 40 } });
+      const { WebSocket } = await import('ws');
+      const recipient = newIdentity();
+
+      const silent = new WebSocket(url, { autoPong: false });
+      const closed = new Promise<void>((resolve) => silent.once('close', () => resolve()));
+      const nextFrame = () =>
+        new Promise<Record<string, unknown>>((resolve) =>
+          silent.once('message', (data) =>
+            resolve(JSON.parse(data.toString()) as Record<string, unknown>),
+          ),
+        );
+
+      const challenge = await nextFrame();
+      const nonce = Buffer.from(challenge.nonce as string, 'base64url');
+      const sig = sign(null, authMessage(nonce, TEST_SERVER_NAME), recipient.privateKey).toString(
+        'base64url',
+      );
+      silent.send(JSON.stringify({ type: 'auth', id: recipient.id, sig }));
+      expect((await nextFrame()).type).toBe('ready');
+      expect(server!.relay.onlineCount).toBe(1);
+
+      // With autoPong disabled, the relay terminates the socket after two sweeps.
+      // The device leaves `online` in the relay's close handler, a moment after the
+      // client sees the close, so wait for it instead of checking at once.
+      await closed;
+      await vi.waitFor(() => expect(server!.relay.onlineCount).toBe(0));
+
+      // A call sent now is queued instead of written into a dead socket.
+      const { client: sender } = await login(url);
+      sender.send({ type: 'send', to: recipient.id, body: 'call-offer', ref: '1' });
+      expect(await sender.next()).toEqual({ type: 'ack', ref: '1', status: 'queued' });
+    });
+
+    it('keeps responsive sockets connected across multiple ping sweeps', async () => {
+      const url = await start({ limits: { pingIntervalMs: 40 } });
+      const { client } = await login(url);
+
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(server!.relay.onlineCount).toBe(1);
+      client.send({ type: 'ping' });
+      expect(await client.next()).toEqual({ type: 'pong' });
     });
   });
 

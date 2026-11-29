@@ -26,6 +26,11 @@ import type { IceServer } from './turn.js';
  */
 export interface RelayLimits {
   authTimeoutMs: number;
+  /**
+   * How often the relay pings sockets. A socket with no activity (no frame and
+   * no pong) for a full interval is closed.
+   */
+  pingIntervalMs: number;
   maxBodyChars: number;
   messagesPerSec: number;
   messageBurst: number;
@@ -42,6 +47,7 @@ export interface RelayLimits {
 
 export const DEFAULT_LIMITS: RelayLimits = {
   authTimeoutMs: 10_000,
+  pingIntervalMs: 30_000,
   maxBodyChars: 72 * 1024,
   messagesPerSec: 20,
   messageBurst: 60,
@@ -84,13 +90,17 @@ interface Connection {
   source: string;
   /** Unique per connection, so the queue can tell devices apart. */
   serial: number;
+  /** Whether the client answered a ping or sent a frame since the last sweep. */
+  alive: boolean;
 }
 
 export class Relay {
+  private readonly connections = new Set<Connection>();
   private readonly online = new Map<string, Set<Connection>>();
   private readonly queue: MessageQueue;
   private readonly addresses: ConnectionCounter;
   private readonly pruneTimer: NodeJS.Timeout;
+  private readonly pingTimer: NodeJS.Timeout;
   private nextSerial = 1;
 
   constructor(
@@ -105,6 +115,8 @@ export class Relay {
     this.addresses = new ConnectionCounter(limits.maxConnectionsPerAddress);
     this.pruneTimer = setInterval(() => this.queue.prune(), 10_000);
     this.pruneTimer.unref();
+    this.pingTimer = setInterval(() => this.sweepDead(), limits.pingIntervalMs);
+    this.pingTimer.unref();
   }
 
   /** Number of distinct IDs online (aggregate only). */
@@ -118,6 +130,7 @@ export class Relay {
 
   close(): void {
     clearInterval(this.pruneTimer);
+    clearInterval(this.pingTimer);
   }
 
   /**
@@ -139,7 +152,9 @@ export class Relay {
       bucket: new TokenBucket(this.limits.messagesPerSec, this.limits.messageBurst),
       source: handle,
       serial: this.nextSerial++,
+      alive: true,
     };
+    this.connections.add(conn);
     const authTimer = setTimeout(() => {
       if (conn.id === null) {
         send(ws, { type: 'error', code: 'auth-timeout' });
@@ -147,7 +162,11 @@ export class Relay {
       }
     }, this.limits.authTimeoutMs);
 
+    ws.on('pong', () => {
+      conn.alive = true;
+    });
     ws.on('message', (data, isBinary) => {
+      conn.alive = true;
       if (isBinary) {
         ws.close(1003, 'binary not supported');
         return;
@@ -156,6 +175,7 @@ export class Relay {
     });
     ws.on('close', () => {
       clearTimeout(authTimer);
+      this.connections.delete(conn);
       this.addresses.release(handle);
       this.goOffline(conn);
     });
@@ -166,6 +186,18 @@ export class Relay {
       nonce: conn.nonce.toString('base64url'),
       server: this.serverName,
     });
+  }
+
+  /** Closes sockets that stopped answering. A dropped connection sends no close frame. */
+  private sweepDead(): void {
+    for (const conn of this.connections) {
+      if (!conn.alive) {
+        conn.ws.terminate();
+        continue;
+      }
+      conn.alive = false;
+      if (conn.ws.readyState === conn.ws.OPEN) conn.ws.ping();
+    }
   }
 
   private onMessage(conn: Connection, raw: string): void {

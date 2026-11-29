@@ -107,7 +107,7 @@ describe('loadConfig', () => {
     const { loadConfig } = await import('../src/config.js');
     expect(loadConfig({ PORT: '0' }).port).toBe(0);
     expect(() => loadConfig({ PORT: '-1' })).toThrow();
-    expect(() => loadConfig({ SOTTO_HEARTBEAT_MS: '0' })).toThrow();
+    expect(() => loadConfig({ SOTTO_MAX_MESSAGE_BYTES: '0' })).toThrow();
   });
 });
 
