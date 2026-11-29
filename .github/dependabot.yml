@@ -30,6 +30,12 @@ updates:
       # the web app; moving to it needs the tray code kept out of web builds.
       - dependency-name: tray_manager
         versions: ['>=0.6.0']
+      # Until the Flutter pin moves to 3.50 (Dart 3.14), window_manager 0.7 and
+      # sodium 4.1.4 and later do not resolve on CI. Remove these rules then.
+      - dependency-name: window_manager
+        versions: ['>=0.6.0']
+      - dependency-name: sodium
+        versions: ['>=4.1.4']
     groups:
       app-minor-and-patch:
         update-types: ['minor', 'patch']
