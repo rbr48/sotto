@@ -310,8 +310,9 @@ export const videoPlaying = (page) =>
     { timeout, polling: 250 },
   );
 
-/** Every frame sent to the relay must be a login, ICE request, ping or opaque envelope, with only
- * the fields the protocol allows and no readable text. The rules are in relay-frames.mjs. */
+/** Every frame sent to the relay must be a login, ICE request, ping, profile lookup (a public card)
+ * or opaque envelope, with only the fields the protocol allows and no readable text. The rules are
+ * in relay-frames.mjs. */
 export function assertRelaySawOnlyCiphertext(assert, extraLeaks = []) {
   const sends = framesToRelay.filter((f) => f.includes('"type":"send"'));
   const problems = relayFrameProblems(framesToRelay, extraLeaks);
