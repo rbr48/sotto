@@ -133,7 +133,7 @@ server → {"type":"error","code":"bad-message" | "bad-recipient" | "too-large" 
 client → {"type":"ping"}   server → {"type":"pong"}                                      (also before login)
 ```
 
-Clients send `ping` every 25 s, and right away when a call loses its connection or the browser comes back online. If nothing at all arrives within 10 s (5 s for the immediate check), the connection is considered dead (after a network change a WebSocket can stay "open" for minutes without delivering anything): the client drops it and reconnects. An older relay answers `ping` with `bad-message`, which proves the connection works just as well.
+Clients send `ping` every 25 s, and right away when a call loses its connection or the browser comes back online. If nothing at all arrives within 10 s (5 s for the immediate check), the connection is considered dead (after a network change a WebSocket can stay "open" for minutes without delivering anything): the client drops it and reconnects. An older relay answers `ping` with `bad-message`, which proves the connection works just as well. The relay closes a connection that stays silent (no frame from the client, no pong to its WebSocket ping) for 30–60 s, so the 25 s `ping` keeps a healthy connection open.
 
 - The relay never reads `body`. It attaches `from` itself; anything the client puts there is ignored.
 - Recipients receive `from` and must open the envelope with `expectedSender = from` (§3.3 check 6).

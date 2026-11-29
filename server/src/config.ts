@@ -11,8 +11,6 @@ export interface Config {
   publicHost: string;
   /** Largest WebSocket message accepted, in bytes. */
   maxMessageBytes: number;
-  /** Interval between heartbeat pings, in milliseconds. */
-  heartbeatMs: number;
   /**
    * Behind a reverse proxy (Caddy), take the client address from the last
    * X-Forwarded-For entry. Only used for per-address connection limits.
@@ -28,7 +26,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: parseIntOr(env.PORT, 8080, 0),
     publicHost: (env.SOTTO_DOMAIN ?? '').trim().toLowerCase(),
     maxMessageBytes: parseIntOr(env.SOTTO_MAX_MESSAGE_BYTES, 96 * 1024),
-    heartbeatMs: parseIntOr(env.SOTTO_HEARTBEAT_MS, 25_000),
     trustProxy: env.SOTTO_TRUST_PROXY === '1',
     ice: {
       stunUrls: parseList(env.SOTTO_STUN_URLS),

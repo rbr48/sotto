@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocketServer } from 'ws';
 import type { Config } from './config.js';
 import { DEFAULT_LIMITS, Relay, type RelayLimits } from './relay/relay.js';
 import { iceServersFor } from './relay/turn.js';
@@ -13,10 +13,6 @@ export interface RelayServer {
   /** Resolves to the port actually bound (useful when configured with port 0). */
   listen(): Promise<number>;
   close(): Promise<void>;
-}
-
-interface TrackedSocket extends WebSocket {
-  isAlive?: boolean;
 }
 
 export function createRelayServer(
@@ -35,26 +31,10 @@ export function createRelayServer(
       socket.destroy();
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws: TrackedSocket) => {
-      ws.isAlive = true;
-      ws.on('pong', () => {
-        ws.isAlive = true;
-      });
+    wss.handleUpgrade(req, socket, head, (ws) => {
       relay.attach(ws, clientAddress(req, config.trustProxy));
     });
   });
-
-  const heartbeat = setInterval(() => {
-    for (const client of wss.clients as Set<TrackedSocket>) {
-      if (client.isAlive === false) {
-        client.terminate();
-        continue;
-      }
-      client.isAlive = false;
-      client.ping();
-    }
-  }, config.heartbeatMs);
-  heartbeat.unref();
 
   return {
     http,
@@ -69,7 +49,6 @@ export function createRelayServer(
       }),
     close: () =>
       new Promise((resolve) => {
-        clearInterval(heartbeat);
         relay.close();
         for (const client of wss.clients) client.terminate();
         wss.close();
