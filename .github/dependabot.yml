@@ -1,15 +1,26 @@
 # Weekly pull requests for dependency updates (security fixes arrive as
 # soon as they are published). CI checks each one.
+#
+# Minor and patch updates for an ecosystem arrive as one pull request, so a
+# busy week makes one review, not many. A major update still gets its own
+# pull request. If one update in a group keeps breaking CI, move it out of
+# the group here.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /server
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    groups:
+      server-minor-and-patch:
+        update-types: ['minor', 'patch']
   - package-ecosystem: npm
     directory: /e2e
     schedule: { interval: weekly }
     open-pull-requests-limit: 2
+    groups:
+      e2e-minor-and-patch:
+        update-types: ['minor', 'patch']
   - package-ecosystem: pub
     directory: /app
     schedule: { interval: weekly }
@@ -19,9 +30,18 @@ updates:
       # the web app; moving to it needs the tray code kept out of web builds.
       - dependency-name: tray_manager
         versions: ['>=0.6.0']
+    groups:
+      app-minor-and-patch:
+        update-types: ['minor', 'patch']
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions-minor-and-patch:
+        update-types: ['minor', 'patch']
   - package-ecosystem: docker
     directory: /server
     schedule: { interval: weekly }
+    groups:
+      docker-minor-and-patch:
+        update-types: ['minor', 'patch']
