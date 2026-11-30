@@ -206,7 +206,8 @@ class HeaderDownloadsAction extends StatelessWidget {
             icon: Icons.apple,
             label: 'iOS',
             tooltip: 'Download for iOS (sideloadable IPA)',
-            onTap: () => launchUrl(iosUrl, mode: LaunchMode.externalApplication),
+            onTap: () =>
+                launchUrl(iosUrl, mode: LaunchMode.externalApplication),
           ),
           const SizedBox(width: 4),
           _QuickDownloadButton(
