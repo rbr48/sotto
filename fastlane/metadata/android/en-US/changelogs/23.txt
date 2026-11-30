@@ -1,0 +1,5 @@
+On Android, the screen stays on during video calls.
+Contact codes can be scanned with the camera from Add a contact, on Android and iOS.
+On Android, the app checks its connection in the background, to help calls ring while it is closed.
+On Android, the notification permission is asked once.
+If a chat connection does not start, its messages are marked not sent after 20 seconds, instead of staying in the sending state.
