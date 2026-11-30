@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_controller.dart';
@@ -10,6 +11,7 @@ import '../../lock/ui/lock_ui.dart';
 import '../contact_book.dart';
 import '../contact_link.dart';
 import '../profile_exchange.dart';
+import 'scan_code_page.dart';
 
 /// Adds someone as a contact: name, organisation, and whether the user
 /// compared the safety number with them.
@@ -161,6 +163,21 @@ class _AddContactFromLinkDialogState extends State<AddContactFromLinkDialog> {
     });
   }
 
+  /// Camera scanning needs a phone camera: there is no scanner on desktop or web.
+  bool get _canScan =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Reads a code with the camera, then looks it up as if it had been pasted.
+  Future<void> _scan() async {
+    final code = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => const ScanCodePage()));
+    if (code == null || !mounted) return;
+    _link.text = code;
+    await _read();
+  }
+
   @override
   Widget build(BuildContext context) {
     final invite = _invite;
@@ -200,6 +217,14 @@ class _AddContactFromLinkDialogState extends State<AddContactFromLinkDialog> {
               ),
               onSubmitted: (_) => _read(),
             ),
+            if (_canScan) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _scan,
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Scan a code'),
+              ),
+            ],
           ],
         ),
       ),

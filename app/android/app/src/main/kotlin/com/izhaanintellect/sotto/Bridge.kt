@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -131,6 +132,17 @@ object Bridge {
                         Uri.parse("package:${app.packageName}")))
                 }
                 null
+            }
+            // The window keeps the screen on during a video call. The flag holds
+            // only for the window in front; false when no window is shown.
+            "keepScreenOn" -> {
+                val window = activity?.window ?: return false
+                if (args["on"] == true) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                true
             }
             "showIncomingCall" -> {
                 CallNotifications.showIncoming(app, args["title"] as String, args["body"] as String,

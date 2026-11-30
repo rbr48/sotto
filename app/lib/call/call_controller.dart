@@ -64,7 +64,7 @@ class CallController extends ChangeNotifier {
        _settings = settings ?? MemorySecretStore(),
        _hostName = hostName ?? (() => ''),
        _publicProfile = publicProfile, // ignore: prefer_initializing_formals
-       _screen = VideoCallScreen(screenAwake ?? WakelockScreenAwake()) {
+       _screen = VideoCallScreen(screenAwake ?? defaultScreenAwake()) {
     addListener(_updateScreen);
   }
 
