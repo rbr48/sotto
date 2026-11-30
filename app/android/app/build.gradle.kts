@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.izhaanintellect.sotto"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 36)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -15,12 +15,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.izhaanintellect.sotto"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 36
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
@@ -48,6 +45,10 @@ android {
             } else if (keystorePath != null) {
                 // A release asked for its keystore: never sign it with another key.
                 throw GradleException("Release keystore not found: $keystorePath")
+            } else if (System.getenv("CI") == "true" &&
+                gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }) {
+                // Only release builds need the keystore; the CI debug APK does not.
+                throw GradleException("ANDROID_KEYSTORE_PATH must be set for CI release builds")
             } else {
                 // Local builds without a keystore: the debug key (not for release).
                 initWith(signingConfigs.getByName("debug"))
@@ -58,6 +59,9 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
     }
 }

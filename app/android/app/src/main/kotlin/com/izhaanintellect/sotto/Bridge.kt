@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -24,6 +26,7 @@ object Bridge {
     private const val CHANNEL = "sotto/android"
     private const val PREFS = "sotto"
     private const val RING_WHEN_CLOSED = "ring_when_closed"
+    private const val NOTIFICATION_ASKED = "notification_asked"
 
     private var channel: MethodChannel? = null
     private lateinit var app: Context
@@ -52,6 +55,29 @@ object Bridge {
         channel?.invokeMethod("action", action)
     }
 
+    /**
+     * Asks the Dart relay client to ping or reconnect, invoking [onDone]
+     * once the check finishes so the caller can release its wake lock.
+     */
+    fun checkConnection(onDone: () -> Unit) {
+        val ch = channel
+        if (ch == null) {
+            onDone()
+            return
+        }
+        Handler(Looper.getMainLooper()).post {
+            ch.invokeMethod(
+                "checkConnection",
+                null,
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) = onDone()
+                    override fun error(code: String, msg: String?, details: Any?) = onDone()
+                    override fun notImplemented() = onDone()
+                },
+            )
+        }
+    }
+
     /** Whether the service should run (also read at boot). */
     fun ringWhenClosed(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(RING_WHEN_CLOSED, false)
@@ -72,12 +98,20 @@ object Bridge {
                 "fullScreenAllowed" to fullScreenAllowed(),
             )
             "requestNotifications" -> {
-                val window = activity
-                if (Build.VERSION.SDK_INT >= 33 && window != null && !notificationsAllowed()) {
+                if (notificationsAllowed()) return null
+                val window = activity ?: return null
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val askedBefore = prefs.getBoolean(NOTIFICATION_ASKED, false)
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    (!askedBefore || window.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+                ) {
+                    prefs.edit().putBoolean(NOTIFICATION_ASKED, true).apply()
                     window.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-                } else if (!notificationsAllowed()) {
-                    open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName))
+                } else {
+                    open(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName),
+                    )
                 }
                 null
             }

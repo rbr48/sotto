@@ -39,6 +39,7 @@ class AndroidIntegration extends ChangeNotifier {
   bool _inFront = false;
   bool? _appliedRing;
   bool _askedForNotifications = false;
+  bool _askingForNotifications = false;
   CallController? _watched;
   bool _ringing = false;
   bool _wasActive = false;
@@ -51,6 +52,8 @@ class AndroidIntegration extends ChangeNotifier {
   Future<void> start() async {
     _inFront =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _platform.onCheckConnection = () async =>
+        _watched?.verifyRelayConnection() ?? false;
     _actions = _platform.actions.listen(_onAction);
     app.addListener(_onAppChanged);
     _onAppChanged();
@@ -68,7 +71,13 @@ class AndroidIntegration extends ChangeNotifier {
       _stopRinging();
       unawaited(_platform.cancelKnock());
       unawaited(_platform.cancelMessage());
-      unawaited(refresh());
+      if (!_askedForNotifications &&
+          app.stage == AppStage.ready &&
+          app.desktopPrefs.ringWhenClosed) {
+        unawaited(_askForNotifications());
+      } else {
+        unawaited(refresh());
+      }
     }
   }
 
@@ -128,11 +137,16 @@ class AndroidIntegration extends ChangeNotifier {
 
   /// Ringing needs notifications: ask once, while the user is looking.
   Future<void> _askForNotifications() async {
-    if (_askedForNotifications || !_inFront) return;
-    await refresh();
-    if (_status.notificationsAllowed) return;
-    _askedForNotifications = true;
-    await _platform.requestNotifications();
+    if (_askedForNotifications || _askingForNotifications || !_inFront) return;
+    _askingForNotifications = true;
+    try {
+      await refresh();
+      if (_status.notificationsAllowed || !_inFront) return;
+      _askedForNotifications = true;
+      await _platform.requestNotifications();
+    } finally {
+      _askingForNotifications = false;
+    }
   }
 
   void _onIncoming(CallController calls, CallState call) {
@@ -229,6 +243,7 @@ class AndroidIntegration extends ChangeNotifier {
 
   @override
   void dispose() {
+    _platform.onCheckConnection = null;
     app.removeListener(_onAppChanged);
     _watched?.removeListener(_onCallChanged);
     for (final subscription in _callSubscriptions) {
