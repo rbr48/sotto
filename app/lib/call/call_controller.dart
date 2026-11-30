@@ -179,6 +179,12 @@ class CallController extends ChangeNotifier {
 
   RelayStatus get relayStatus => _relay?.status ?? RelayStatus.offline;
 
+  /// Verifies the relay connection is alive (or reconnects), completing once
+  /// the relay replies or [timeout] elapses.
+  Future<bool> verifyRelayConnection({
+    Duration timeout = const Duration(seconds: 5),
+  }) async => _relay?.verifyConnection(timeout: timeout) ?? false;
+
   CallState get call => _manager?.state ?? CallState.idle;
 
   bool _hideIp = false;

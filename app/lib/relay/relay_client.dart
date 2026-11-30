@@ -90,6 +90,7 @@ class RelayClient implements RelayConnection {
   Completer<void>? _abandon;
   Timer? _pingTimer;
   Timer? _pongTimer;
+  Completer<bool>? _pingWaiter;
 
   /// Last error reported by the relay (for diagnostics), e.g. `auth-failed`.
   String? lastError;
@@ -173,6 +174,7 @@ class RelayClient implements RelayConnection {
     if (_abandon case final abandon? when !abandon.isCompleted) {
       abandon.complete();
     }
+    _completePing(false);
     await _channel?.sink.close();
     _setStatus(RelayStatus.offline);
   }
@@ -194,6 +196,30 @@ class RelayClient implements RelayConnection {
     }
   }
 
+  /// Like [checkConnection], but completes once the relay replies or
+  /// reconnects (or [timeout] elapses), so Android can release its wake lock
+  /// as soon as the check settles.
+  Future<bool> verifyConnection({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    if (_status != RelayStatus.online) {
+      reconnectNow();
+      try {
+        await statusChanges
+            .firstWhere((s) => s == RelayStatus.online)
+            .timeout(timeout);
+        return true;
+      } on TimeoutException {
+        return false;
+      } on StateError {
+        return false;
+      }
+    }
+    final waiter = _pingWaiter ??= Completer<bool>();
+    _ping(timeout);
+    return waiter.future;
+  }
+
   /// Sends a ping unless one is already waiting for its reply. Any message
   /// from the relay counts as the reply (a relay without `ping` answers
   /// with an error, which proves the connection works just as well).
@@ -203,6 +229,7 @@ class RelayClient implements RelayConnection {
     _writeTo(channel, jsonEncode({'type': 'ping'}));
     _pongTimer = Timer(timeout, () {
       _pongTimer = null;
+      _completePing(false);
       if (_abandon case final abandon? when !abandon.isCompleted) {
         abandon.complete();
       }
@@ -212,6 +239,13 @@ class RelayClient implements RelayConnection {
   void _heard() {
     _pongTimer?.cancel();
     _pongTimer = null;
+    _completePing(true);
+  }
+
+  void _completePing(bool ok) {
+    final waiter = _pingWaiter;
+    _pingWaiter = null;
+    if (waiter != null && !waiter.isCompleted) waiter.complete(ok);
   }
 
   @override
@@ -289,7 +323,9 @@ class RelayClient implements RelayConnection {
       timeout.cancel();
       _pingTimer?.cancel();
       _pingTimer = null;
-      _heard();
+      _pongTimer?.cancel();
+      _pongTimer = null;
+      _completePing(false);
       _abandon = null;
       await subscription.cancel();
       // A dead connection may never finish closing: don't wait for it.

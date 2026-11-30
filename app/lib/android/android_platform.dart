@@ -36,6 +36,10 @@ abstract interface class AndroidPlatform {
   /// Taps on the call notifications: "answer", "decline" or "hangUp".
   Stream<String> get actions;
 
+  /// Native keepalive check: pings or reconnects the relay and returns once
+  /// settled so Android can release its wake lock.
+  set onCheckConnection(Future<bool> Function()? handler);
+
   Future<void> setRingWhenClosed(bool on);
   Future<AndroidStatus> status();
   Future<void> requestNotifications();
@@ -75,12 +79,21 @@ class MethodChannelAndroid implements AndroidPlatform {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'action' && call.arguments is String) {
         _actions.add(call.arguments as String);
+      } else if (call.method == 'checkConnection') {
+        return await _onCheckConnection?.call() ?? false;
       }
+      return null;
     });
   }
 
   static const _channel = MethodChannel('sotto/android');
   final _actions = StreamController<String>.broadcast();
+  Future<bool> Function()? _onCheckConnection;
+
+  @override
+  set onCheckConnection(Future<bool> Function()? handler) {
+    _onCheckConnection = handler;
+  }
 
   @override
   Stream<String> get actions => _actions.stream;

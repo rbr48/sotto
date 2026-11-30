@@ -18,6 +18,9 @@ class FakeAndroid implements AndroidPlatform {
   Stream<String> get actions => actionsController.stream;
 
   @override
+  Future<bool> Function()? onCheckConnection;
+
+  @override
   Future<void> setRingWhenClosed(bool on) async => log.add('ring $on');
 
   @override
@@ -121,12 +124,16 @@ void main() {
       reason: 'started in the background (e.g. at boot)',
     );
 
+    // Coming to the front with ringWhenClosed already on should prompt once.
     android.inFront = true;
-    await app.setDesktopPrefs(app.desktopPrefs.copyWith(ringWhenClosed: false));
-    await app.setDesktopPrefs(app.desktopPrefs.copyWith(ringWhenClosed: true));
     await pumpEventQueue();
+    expect(platform.log.where((e) => e == 'ask notifications'), hasLength(1));
+
+    // Subsequent toggles or foreground returns should not prompt again.
     await app.setDesktopPrefs(app.desktopPrefs.copyWith(ringWhenClosed: false));
     await app.setDesktopPrefs(app.desktopPrefs.copyWith(ringWhenClosed: true));
+    android.inFront = false;
+    android.inFront = true;
     await pumpEventQueue();
     expect(platform.log.where((e) => e == 'ask notifications'), hasLength(1));
 
