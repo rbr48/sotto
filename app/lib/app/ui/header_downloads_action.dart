@@ -25,6 +25,7 @@ class HeaderDownloadsAction extends StatelessWidget {
     final isWide = width >= 860;
 
     final androidUrl = Downloads.android;
+    final iosUrl = Downloads.ios;
     final windowsUrl = Downloads.windows;
     final linuxUrl = Downloads.linux;
     final allDownloadsUrl = allDownloads;
@@ -45,6 +46,16 @@ class HeaderDownloadsAction extends StatelessWidget {
               leading: Icon(Icons.android),
               title: Text('Android'),
               subtitle: Text('APK for phones and tablets'),
+            ),
+          ),
+          PopupMenuItem(
+            value: iosUrl,
+            child: const ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.apple),
+              title: Text('iOS'),
+              subtitle: Text('Sideloadable IPA (AltStore, TrollStore)'),
             ),
           ),
           PopupMenuItem(
@@ -189,6 +200,13 @@ class HeaderDownloadsAction extends StatelessWidget {
             tooltip: 'Download for Android (APK)',
             onTap: () =>
                 launchUrl(androidUrl, mode: LaunchMode.externalApplication),
+          ),
+          const SizedBox(width: 4),
+          _QuickDownloadButton(
+            icon: Icons.apple,
+            label: 'iOS',
+            tooltip: 'Download for iOS (sideloadable IPA)',
+            onTap: () => launchUrl(iosUrl, mode: LaunchMode.externalApplication),
           ),
           const SizedBox(width: 4),
           _QuickDownloadButton(

@@ -12,6 +12,9 @@ abstract final class Downloads {
   /// Runs on most distributions; a .deb and a tar.gz are on the release page.
   static final linux = Uri.parse('${_latest}sotto-linux-x86_64.AppImage');
 
+  /// Sideloadable IPA (install via AltStore, SideStore, Sideloadly or TrollStore).
+  static final ios = Uri.parse('${_latest}sotto-ios.ipa');
+
   /// All platform downloads and checksums on the website.
   static final all = Uri.parse('https://sottocall.com/#download');
 }
